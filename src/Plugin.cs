@@ -352,6 +352,29 @@ namespace ItemRecommender
             startMouse = Input.mousePosition;
         }
 
+        /// <summary>
+        /// Other mods (e.g. LookingGlass) hook SetPickupOptions with a MonoMod Hook, which wraps our
+        /// Harmony postfix: they run after us and replace the button's tooltip via SetContent, wiping
+        /// the reason text. Re-append it whenever a picker button's tooltip content is replaced.
+        /// </summary>
+        [HarmonyPostfix]
+        [HarmonyPatch(typeof(TooltipProvider), nameof(TooltipProvider.SetContent))]
+        static void AfterSetContent(TooltipProvider __instance)
+        {
+            try
+            {
+                var overlayTf = __instance.transform.Find("ItemRecommenderOverlay");
+                if (!overlayTf) return; // not a picker button
+                var overlay = overlayTf.GetComponent<Overlay>();
+                string appended = overlay ? overlay.AppendedTooltip : null;
+                if (string.IsNullOrEmpty(appended)) return;
+                string text = __instance.bodyText ?? "";
+                if (text.EndsWith(appended)) return;
+                __instance.overrideBodyText = text + appended;
+            }
+            catch (Exception e) { Plugin.Log.LogError(e); }
+        }
+
         [HarmonyPrefix]
         [HarmonyPatch(typeof(TooltipProvider), "SetTooltip")]
         static bool BeforeSetTooltip(TooltipProvider __instance)
